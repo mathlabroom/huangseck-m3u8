@@ -6,6 +6,7 @@ import urllib3
 import requests
 from collections import Counter
 from bs4 import BeautifulSoup
+from urllib.parse import urljoin
 
 # 禁用 requests 在 verify=False 时弹出的 InsecureRequestWarning 警告
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
