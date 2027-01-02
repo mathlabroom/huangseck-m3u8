@@ -86,12 +86,11 @@ def crawl_category(cat, session, config, base_url, route_path):
     except ImportError:
         print("⚠️ 提示: 未检测到 cryptography 库，将无法破解老版验证墙。")
 
-    # 📡 【战术前瞻】：先探测当前分类第一页的源码，动态解出真实的最大页码限制
     first_page_url = f"{base_url}{route_path}{cat_id}-1.html"
     real_max_page = get_max_page(session, first_page_url)
+    no_new_pages = 0
 
     try:
-        # 🔄 【自适应循环】：用解出的真实页码（+1是因为range右开区间）代替死板的 10000
         for p in range(1, real_max_page + 1):
             url = f"{base_url}{route_path}{cat_id}-{p}.html"
             try:
@@ -101,7 +100,6 @@ def crawl_category(cat, session, config, base_url, route_path):
                     break
                 res.encoding = 'utf-8'
                 
-                # 🕵️‍♂️ 【细分调用】：交给专门的情报员解析
                 video_items = parse_page_items(res.text)
                 if video_items is None:
                     print(f"\n🏁 第 {p} 页无有效黄金特征或已空，收割完毕。")
@@ -113,6 +111,7 @@ def crawl_category(cat, session, config, base_url, route_path):
                     break
 
                 print(f"🌐 正在扫描第 {p}/{real_max_page} 页...", end="\r")
+                page_new_count = 0
                 
                 for item in video_items:
                     file_name = item["href"].split('/')[-1]  
@@ -128,7 +127,6 @@ def crawl_category(cat, session, config, base_url, route_path):
                         p_res = session.get(play_link, timeout=12, verify=False)
                         p_res.encoding = 'utf-8'
                         
-                        # 🔐 【细分调用】：交由首席破译官干活
                         m3u8 = decrypt_m3u8(p_res, play_link, base_url, session, has_crypto)
 
                         if m3u8:
@@ -137,13 +135,23 @@ def crawl_category(cat, session, config, base_url, route_path):
                             db.append(v_id)
                             db_set.add(v_id)
                             stats["new"] += 1
+                            page_new_count += 1
                             print(f"   ✅ [解密成功] {item['date_val']} | {item['title'][:15]}...")
                             
-                            # 🛡️ 截断保护：每 10 条追加写一次盘
                             if len(all_new_entries) >= 10:
                                 save_and_update(save_path, all_new_entries, db, db_file)
                                 all_new_entries = [] 
                     except: continue
+
+                if page_new_count == 0:
+                    no_new_pages += 1
+                    print(f"\nℹ️ 第 {p} 页无新增视频（连续 {no_new_pages}/3 页无新增）")
+                    if no_new_pages >= 3:
+                        print("🛑 [连续无新增刹车] 连续 3 页无新视频，停止后翻。")
+                        break
+                else:
+                    no_new_pages = 0
+
                 time.sleep(1.2)
             except Exception as e:
                 print(f"  🚨 页面出错: {e}")
